@@ -28,6 +28,7 @@
     "test:integration": "vitest run tests/integration",
     "test:live": "vitest run tests/live",
     "test:coverage": "vitest run tests/unit tests/integration --coverage",
+    "prepare": "npm run build",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {

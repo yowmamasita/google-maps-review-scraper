@@ -11,6 +11,7 @@ vi.mock("../../src/client.js", () => ({
 import { scraper } from "../../src/index.js";
 import { paginateReviews } from "../../src/utils.js";
 import { createClient } from "../../src/client.js";
+import { PageFetchError, ScrapeIncompleteError } from "../../src/errors.js";
 
 const mockPaginate = vi.mocked(paginateReviews);
 const mockCreateClient = vi.mocked(createClient);
@@ -79,5 +80,25 @@ describe("scraper", () => {
     await expect(scraper({ url: URL_ONE })).rejects.toThrow(
       /Scraper Error: string failure/,
     );
+  });
+
+  it("forwards the resume cursor and retry options", async () => {
+    mockPaginate.mockResolvedValueOnce([]);
+    const retry = { attempts: 2 };
+    await scraper({ url: URL_ONE, cursor: "tok", retry });
+    expect(mockPaginate.mock.calls[0]![0]).toMatchObject({ cursor: "tok", retry });
+  });
+
+  it("rethrows ScrapeIncompleteError unwrapped so the cursor stays reachable", async () => {
+    const cause = new PageFetchError("Page fetch failed after 5 attempt(s): boom", {
+      attempts: 5,
+      status: null,
+      retryable: true,
+      cursor: "tok",
+      cause: new Error("boom"),
+    });
+    const incomplete = new ScrapeIncompleteError([1, 2], "tok", cause);
+    mockPaginate.mockRejectedValueOnce(incomplete);
+    await expect(scraper({ url: URL_ONE })).rejects.toBe(incomplete);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractPage, fetchReviews } from "../../src/utils.js";
-import { asClient, clientOf, textResponse } from "../helpers/boq.js";
+import { HttpStatusError, ResponseFormatError } from "../../src/errors.js";
+import { asClient, clientOf, statusResponse, textResponse } from "../helpers/boq.js";
 
 describe("fetchReviews", () => {
   it("parses json after the XSSI prefix", async () => {
@@ -43,6 +44,32 @@ describe("fetchReviews", () => {
     await expect(
       fetchReviews({ placeId: "p", sortOrder: 1, client: asClient(client) }),
     ).rejects.toThrow();
+  });
+});
+
+describe("fetchReviews errors and timeout", () => {
+  it("passes the timeout to the client", async () => {
+    const client = clientOf(textResponse("[1]"), textResponse("[2]"));
+    await fetchReviews({ placeId: "p", sortOrder: 1, client: asClient(client), timeoutMs: 5000 });
+    expect(client.fetch.mock.calls[0]![1]).toEqual({ timeout: 5000 });
+    await fetchReviews({ placeId: "p", sortOrder: 1, client: asClient(client) });
+    expect(client.fetch.mock.calls[1]![1]).toEqual({ timeout: 30_000 });
+  });
+
+  it("throws an HttpStatusError carrying the status", async () => {
+    const client = clientOf(statusResponse(429, "Too Many Requests"));
+    const error = await fetchReviews({ placeId: "p", sortOrder: 1, client: asClient(client) }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HttpStatusError);
+    expect(error).toMatchObject({ name: "HttpStatusError", status: 429, message: "Failed to fetch: 429 Too Many Requests" });
+  });
+
+  it("throws a ResponseFormatError for bodies that are not the review payload", async () => {
+    for (const body of ["[not json", ")]}'", "{}"]) {
+      const client = clientOf(textResponse(body));
+      const error = await fetchReviews({ placeId: "p", sortOrder: 1, client: asClient(client) }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ResponseFormatError);
+      expect((error as Error).name).toBe("ResponseFormatError");
+    }
   });
 });
 

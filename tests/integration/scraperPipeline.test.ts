@@ -7,7 +7,7 @@ vi.mock("../../src/client.js", () => ({
   createClient: () => ({ fetch: mockFetch }),
 }));
 
-import { scraper } from "../../src/index.js";
+import { scraper, ScrapeIncompleteError } from "../../src/index.js";
 import type { ParsedReview } from "../../src/types.js";
 
 const URL_ONE = "https://www.google.com/maps/place/x/data=!3m1!1s0xAAA:0xBBB!9z";
@@ -52,5 +52,24 @@ describe("scraper pipeline (integration)", () => {
   it("returns [] when the endpoint yields no parsable page", async () => {
     mockFetch.mockResolvedValueOnce(textResponse("[]"));
     expect(await scraper({ url: URL_ONE, clean: true })).toEqual([]);
+  });
+
+  it("resumes from the cursor of a failed run without refetching earlier pages", async () => {
+    const noWait = { sleep: async () => {}, attempts: 2 };
+    mockFetch
+      .mockResolvedValueOnce(textResponse(pageBody([makeReview({ 5: "a" })], "t1")))
+      .mockRejectedValueOnce(new Error("impit error: Request timeout (30000 ms) exceeded."))
+      .mockRejectedValueOnce(new Error("impit error: Request timeout (30000 ms) exceeded."));
+
+    const error = await scraper({ url: URL_ONE, sort_type: "newest", clean: true, retry: noWait }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ScrapeIncompleteError);
+    const { cursor, reviews } = error as ScrapeIncompleteError;
+    expect((reviews as ParsedReview[]).map(review => review.review_id)).toEqual(["a"]);
+    expect(cursor).toBe("t1");
+
+    mockFetch.mockResolvedValueOnce(textResponse(pageBody([makeReview({ 5: "b" })])));
+    const rest = (await scraper({ url: URL_ONE, sort_type: "newest", clean: true, cursor, retry: noWait })) as ParsedReview[];
+    expect(rest.map(review => review.review_id)).toEqual(["b"]);
+    expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 });

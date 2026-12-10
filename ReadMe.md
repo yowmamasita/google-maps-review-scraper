@@ -21,11 +21,11 @@ We tested seven open-source scrapers on 10 Dec 2026 from a server in Germany, al
 
 Scale test with this library on Sate & Seafood Senayan, Kebon Sirih, Jakarta (3,707 reviews):
 
-- **3,707 / 3,707** in 12.5 min (about 1.4 s per page of ~10 reviews), every review back to January 2013
+- **3,707 / 3,707** in 12.5 min (about 4 s per request; the first page holds 10 reviews, every later page 20), every review back to January 2013
 - no duplicates, strictly sorted newest to oldest
 - 1,736 with text, 344 with photos, 475 with an owner reply
 - rating-only reviews are included, which is why the totals match Google's count exactly
-- the first attempt stopped at 2,330 when one page timed out: the library does not retry or resume (see [Roadmap](#roadmap))
+- the first attempt stopped at 2,330 when one page timed out; pages are now retried with backoff and runs can resume from a cursor (see [One page at a time](#one-page-at-a-time))
 
 ## Usage
 
@@ -49,7 +49,43 @@ const reviews = await scraper({
 });
 ```
 
-To get everything, use `sort_type: "newest"` with `pages: -1`. To check for new reviews only, fetch `pages: 1` or `2` with `"newest"` and stop at the newest review id you already have.
+To get everything, use `sort_type: "newest"` with `pages: -1`. To check for new reviews only, use `fetchReviewPage` with `stop_at_external_id` (below).
+
+Each page is retried on timeouts, network errors, HTTP 429 and 5xx (5 attempts, exponential backoff with jitter; tune with `retry`). If a page still fails, `scraper()` rejects with a `ScrapeIncompleteError` that holds the reviews fetched so far and the `cursor` of the failed page. Pass it back to continue:
+
+```ts
+import { scraper, ScrapeIncompleteError } from "google-maps-review-scraper";
+
+try {
+  await scraper({ url, sort_type: "newest", clean: true });
+} catch (e) {
+  if (!(e instanceof ScrapeIncompleteError)) throw e;
+  save(e.reviews);
+  const rest = await scraper({ url, sort_type: "newest", clean: true, cursor: e.cursor });
+}
+```
+
+## One page at a time
+
+`fetchReviewPage` fetches exactly one page, newest first, and never loops. Store `next_cursor` and call it again later, in the same process or another one; a cursor saved an hour earlier worked from a fresh process in our tests.
+
+```ts
+import { fetchReviewPage, PageFetchError } from "google-maps-review-scraper";
+
+const page = await fetchReviewPage({
+  target: { place_id: "0x2e69f42139f2b399:0x7ee7c2010ad90566" }, // or { url: "<Maps place URL>" }
+  cursor: null,                 // next_cursor of the previous page
+  stop_at_external_id: null,    // newest review id you already have
+  // proxy: { proxyUrl: "http://proxy:8080" },
+  // retry: { attempts: 5, baseDelayMs: 1000, maxDelayMs: 30000, timeoutMs: 30000 },
+});
+// { items: [...], next_cursor: "CjEIARIp..." | null, reported_total: null, fetched_at: "2026-12-10T11:05:36.669Z" }
+```
+
+- `next_cursor` is null on the last page, or when `stop_at_external_id` was found on this page (then `items` holds only the reviews before it).
+- `reported_total` is always null: the endpoint does not return the place's review count.
+- Each item: `external_id` (review id), `url` (review permalink), `text` (original text, `""` for rating-only reviews, `<br>` turned into newlines), `rating` (1 to 5), `author` (`name`, and `ref` = the stable contributor id), `published_at` (ISO 8601 UTC), `owner_reply` (`text`; `published_at` is null because Google only sends a localized relative time such as "vor 1 Tag"), `engagement` (null, no counts in the payload), `media` (photo URLs), `raw_language` (the language code Google detected, null when it has none).
+- After the last attempt, or at once for a permanent failure (another 4xx, or a body that is not the review payload), it throws a `PageFetchError` with `attempts`, `status`, `retryable` and the `cursor` it was fetching.
 
 The place id (`0x...:0x...`) can be found in any Google Maps place URL after `!1s`. More on URL formats: [docs/urls/place.md](docs/urls/place.md).
 
@@ -79,15 +115,16 @@ Things the upstream docs get wrong or leave out, as observed in our runs:
 - `time.published` is a Unix timestamp in **milliseconds**, as a string.
 - `author.profile_url` holds the avatar image and `author.url` the contributor page (the docs have them swapped).
 - `review.text` is `""` (not `null`) for rating-only reviews.
-- `review.language` is `null` for most reviews (3,286 of 3,707 in the scale test), so detect the language yourself.
+- `review.language` is `null` for most reviews (3,286 of 3,707 in the scale test). The language code is in the payload for every review with text; the parser only finds it next to a Q&A block. `fetchReviewPage` reads it from its fixed position (67 of 67 reviews with text on the 116-review listing).
+- Reviews without a Q&A block and with a text of 5 characters or less can get the localized language name ("Indonesisch") as `review.text`; `fetchReviewPage` takes the original text from its fixed position instead.
 - `response` carries the owner's reply text and time when there is one.
 
 ## Roadmap
 
-- [ ] Retry each page with backoff, and resume from the last page token instead of failing the whole run on one timeout
-- [ ] Incremental mode: stop at a given review id or date, for periodic monitoring
+- [x] Retry each page with backoff, and resume from the last page token instead of failing the whole run on one timeout
+- [x] Incremental mode: stop at a given review id (`stop_at_external_id`)
 - [ ] Language detection for reviews where Google leaves it empty
-- [ ] Fix the `author` field swap
+- [x] Fix the `author` field swap (in `fetchReviewPage`; `ParsedReview` keeps the upstream field names)
 
 ## Caveats
 
@@ -100,6 +137,7 @@ Things the upstream docs get wrong or leave out, as observed in our runs:
 ```bash
 pnpm test          # unit + integration
 pnpm test:live     # hits Google Maps for real
+pnpm exec vitest run tests/live/page.live.test.ts   # only the page fetcher, 3 requests
 pnpm typecheck
 ```
 

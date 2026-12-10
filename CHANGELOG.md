@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `fetchReviewPage`: fetches exactly one page of reviews, newest first, in the VoC fetcher contract shape, with an opaque `next_cursor` and `stop_at_external_id` for incremental runs
+- Per-page retry with exponential backoff and jitter on timeouts, network errors, HTTP 429 and 5xx, and a typed `PageFetchError` after the last attempt
+- `scraper()` accepts `cursor` (start from a page token) and `retry`
+
+### Changed
+
+- `scraper()` no longer returns a silently truncated result when a page fails: after its retries it rejects with `ScrapeIncompleteError`, which carries the reviews fetched so far and the cursor to resume from
+- A later page whose body has no review list is now an error instead of the end of the run
+
 ## [3.1.0] - 2026-10-04
 
 ### Added

@@ -135,11 +135,30 @@ export function extractPage(data: unknown): { reviews: JsonArray; nextToken: str
 }
 
 /**
+ * Whether a raw BOQ response is Google's answer for a place with no reviews:
+ * the usual envelope with the review node at `data[1][10]`, but no review list
+ * in the node (`node[2]` null) and an empty page token (`node[6]` ""), as
+ * observed on 10 Dec 2026 (`tests/fixtures/boq-no-reviews.json`). Google
+ * answers a well-formed place id that does not exist the same way.
+ *
+ * @param data The raw JSON-parsed response.
+ * @returns `true` only for exactly that shape.
+ */
+export function isNoReviewsPage(data: unknown): boolean {
+  if (!Array.isArray(data) || data.length < 2) return false;
+  const payload = data[1];
+  if (!Array.isArray(payload) || payload.length <= 10) return false;
+  const node = payload[10];
+  return Array.isArray(node) && node[2] == null && node[6] === "";
+}
+
+/**
  * Fetch one page of raw reviews, retrying transient failures.
  *
- * A first page without the review node is a place with no reviews and yields
- * an empty page. The same on a later page means the response changed or was
- * blocked, so it is an error rather than a silent end of the run.
+ * A first page in the no-reviews shape (`isNoReviewsPage`) yields an empty
+ * last page. Any other body without a review list, on the first page or a
+ * later one, means the response changed or was blocked, so it is a
+ * `ResponseFormatError` rather than a run that silently ends with no reviews.
  *
  * @param options           - The page parameters.
  * @param options.placeId   - The Google Place ID.
@@ -155,7 +174,7 @@ export async function fetchRawPage({ placeId, sortOrder, client, token = "", ret
     const data = await fetchReviews({ placeId, sortOrder, client, paginationToken: token, timeoutMs });
     const page = extractPage(data);
     if (page) return page;
-    if (!token) return { reviews: [], nextToken: "" };
+    if (!token && isNoReviewsPage(data)) return { reviews: [], nextToken: "" };
     throw new ResponseFormatError("Response has no review list.");
   }, retry, token || null);
 }

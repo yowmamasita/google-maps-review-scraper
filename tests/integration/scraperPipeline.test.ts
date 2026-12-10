@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeReview, pageBody, textResponse } from "../helpers/boq.js";
+import { makeReview, noReviewsBody, pageBody, textResponse } from "../helpers/boq.js";
 
 const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
 
@@ -49,9 +49,14 @@ describe("scraper pipeline (integration)", () => {
     expect(result).toHaveLength(1);
   });
 
-  it("returns [] when the endpoint yields no parsable page", async () => {
-    mockFetch.mockResolvedValueOnce(textResponse("[]"));
+  it("returns [] for a place without reviews", async () => {
+    mockFetch.mockResolvedValueOnce(textResponse(noReviewsBody()));
     expect(await scraper({ url: URL_ONE, clean: true })).toEqual([]);
+  });
+
+  it("rejects when the first page is not a review payload", async () => {
+    mockFetch.mockResolvedValueOnce(textResponse("[]"));
+    await expect(scraper({ url: URL_ONE, clean: true })).rejects.toBeInstanceOf(ScrapeIncompleteError);
   });
 
   it("resumes from the cursor of a failed run without refetching earlier pages", async () => {

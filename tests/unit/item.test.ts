@@ -77,6 +77,7 @@ describe("toItem", () => {
     expect(toItem(liveShapedReview({ 1: 0 }))!.rating).toBeNull();
     expect(toItem(liveShapedReview({ 1: 4.5 }))!.rating).toBeNull();
     expect(toItem(liveShapedReview({ 2: ["x", null, null] }))!.published_at).toBeNull();
+    expect(toItem(liveShapedReview({ 2: ["x", null, "100000000000000000000"] }))!.published_at).toBeNull();
   });
 
   it("ignores a permalink that is not a review url and handles reviews without photos or text", () => {
@@ -105,5 +106,13 @@ describe("msToIso", () => {
     expect(msToIso("12a")).toBeNull();
     expect(msToIso(0)).toBeNull();
     expect(msToIso(Number.NaN)).toBeNull();
+  });
+
+  it("returns null outside the Date range instead of throwing", () => {
+    expect(msToIso(8.64e15)).toBe("+275760-09-13T00:00:00.000Z");
+    expect(msToIso(8.64e15 + 1)).toBeNull();
+    expect(msToIso(1e20)).toBeNull();
+    expect(msToIso("100000000000000000000")).toBeNull();
+    expect(msToIso(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });

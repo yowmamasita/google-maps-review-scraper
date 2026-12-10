@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { extractPage, fetchReviews } from "../../src/utils.js";
+import { extractPage, fetchReviews, isNoReviewsPage } from "../../src/utils.js";
 import { HttpStatusError, ResponseFormatError } from "../../src/errors.js";
-import { asClient, clientOf, statusResponse, textResponse } from "../helpers/boq.js";
+import { asClient, clientOf, noReviewsBody, statusResponse, textResponse } from "../helpers/boq.js";
 
 describe("fetchReviews", () => {
   it("parses json after the XSSI prefix", async () => {
@@ -113,5 +113,27 @@ describe("extractPage", () => {
       reviews,
       nextToken: "tok",
     });
+  });
+});
+
+describe("isNoReviewsPage", () => {
+  function payloadWith(node: unknown): unknown[] {
+    return [...new Array(10).fill(null), node];
+  }
+
+  it("recognises the body Google returns for a place without reviews", () => {
+    expect(isNoReviewsPage(JSON.parse(noReviewsBody().split(")]}'")[1]!))).toBe(true);
+    expect(isNoReviewsPage([null, payloadWith([null, null, null, null, null, null, ""])])).toBe(true);
+  });
+
+  it("rejects every other shape", () => {
+    expect(isNoReviewsPage("nope")).toBe(false);
+    expect(isNoReviewsPage([])).toBe(false);
+    expect(isNoReviewsPage([null, "nope"])).toBe(false);
+    expect(isNoReviewsPage([null, new Array(10).fill(null)])).toBe(false);
+    expect(isNoReviewsPage([null, new Array(11).fill(null)])).toBe(false);
+    expect(isNoReviewsPage([null, payloadWith([null, null, [], null, null, null, ""])])).toBe(false);
+    expect(isNoReviewsPage([null, payloadWith([null, null, null, null, null, null, "tok"])])).toBe(false);
+    expect(isNoReviewsPage([null, payloadWith([null, null, null])])).toBe(false);
   });
 });

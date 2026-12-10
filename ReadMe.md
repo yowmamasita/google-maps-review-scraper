@@ -83,6 +83,7 @@ const page = await fetchReviewPage({
 ```
 
 - `next_cursor` is null on the last page, or when `stop_at_external_id` was found on this page (then `items` holds only the reviews before it).
+- A place without reviews gives one page with no items and `next_cursor` null. That needs the exact body Google sends for such a place; any other first-page body without a review list is a `PageFetchError` (not retried), so a block or a payload change is never reported as an empty place. A review whose timestamp is outside the `Date` range comes back with `published_at: null`.
 - `reported_total` is always null: the endpoint does not return the place's review count.
 - Each item: `external_id` (review id), `url` (review permalink), `text` (original text, `""` for rating-only reviews, `<br>` turned into newlines), `rating` (1 to 5), `author` (`name`, and `ref` = the stable contributor id), `published_at` (ISO 8601 UTC), `owner_reply` (`text`; `published_at` is null because Google only sends a localized relative time such as "vor 1 Tag"), `engagement` (null, no counts in the payload), `media` (photo URLs), `raw_language` (the language code Google detected, null when it has none).
 - After the last attempt, or at once for a permanent failure (another 4xx, or a body that is not the review payload), it throws a `PageFetchError` with `attempts`, `status`, `retryable` and the `cursor` it was fetching.

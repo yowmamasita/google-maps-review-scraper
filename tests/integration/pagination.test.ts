@@ -2,11 +2,26 @@ import { describe, expect, it } from "vitest";
 import { paginateReviews } from "../../src/utils.js";
 import { PageFetchError, ScrapeIncompleteError } from "../../src/errors.js";
 import type { ParsedReview } from "../../src/types.js";
-import { asClient, clientOf, noWait, pageBody, textResponse, validReview } from "../helpers/boq.js";
+import { asClient, clientOf, noReviewsBody, noWait, pageBody, textResponse, validReview } from "../helpers/boq.js";
 
 describe("paginateReviews", () => {
-  it("returns an empty array when the first page cannot be parsed", async () => {
+  it("rejects with no reviews when the first page cannot be parsed", async () => {
     const client = clientOf(textResponse("[]"));
+    const error = await paginateReviews({
+      placeId: "p",
+      sortOrder: 1,
+      pages: -1,
+      clean: false,
+      client: asClient(client),
+      retry: noWait(),
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ScrapeIncompleteError);
+    expect((error as ScrapeIncompleteError).reviews).toEqual([]);
+    expect((error as ScrapeIncompleteError).cursor).toBeNull();
+  });
+
+  it("returns an empty array for a place without reviews", async () => {
+    const client = clientOf(textResponse(noReviewsBody()));
     expect(
       await paginateReviews({
         placeId: "p",

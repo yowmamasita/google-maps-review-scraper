@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { liveShapedReview, noWait, pageBody, statusResponse, textResponse } from "../helpers/boq.js";
+import { liveShapedReview, noReviewsBody, noWait, pageBody, statusResponse, textResponse } from "../helpers/boq.js";
 
 const { mockFetch, mockCreateClient } = vi.hoisted(() => {
   const mockFetch = vi.fn();
@@ -92,8 +92,18 @@ describe("fetchReviewPage", () => {
   });
 
   it("returns an empty last page for a place without reviews", async () => {
-    mockFetch.mockResolvedValueOnce(textResponse("[]"));
+    mockFetch.mockResolvedValueOnce(textResponse(noReviewsBody()));
     expect(await fetchReviewPage({ target: { place_id: PLACE_ID } })).toMatchObject({ items: [], next_cursor: null });
+  });
+
+  it("fails without retrying when the first page is neither reviews nor the no-reviews shape", async () => {
+    mockFetch.mockResolvedValueOnce(textResponse("[]"));
+    const error = (await fetchReviewPage({ target: { place_id: PLACE_ID }, retry: noWait() }).catch(
+      (e: unknown) => e,
+    )) as PageFetchError;
+    expect(error).toMatchObject({ name: "PageFetchError", attempts: 1, retryable: false, status: null, cursor: null });
+    expect(error.message).toMatch(/Response has no review list/);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("retries transient failures before succeeding", async () => {
@@ -119,6 +129,14 @@ describe("fetchReviewPage", () => {
     expect(error).toBeInstanceOf(PageFetchError);
     expect(error).toMatchObject({ attempts: 3, status: 503, retryable: true, cursor: "c7" });
     expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails when a later page has the no-reviews shape", async () => {
+    mockFetch.mockResolvedValueOnce(textResponse(noReviewsBody()));
+    const error = (await fetchReviewPage({ target: { place_id: PLACE_ID }, cursor: "c2", retry: noWait() }).catch(
+      (e: unknown) => e,
+    )) as PageFetchError;
+    expect(error).toMatchObject({ name: "PageFetchError", retryable: false, cursor: "c2" });
   });
 
   it("fails without retrying when a later page has no review list", async () => {

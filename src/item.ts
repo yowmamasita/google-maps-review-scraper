@@ -24,10 +24,17 @@ function plainText(text: string): string {
   return text.replace(/<br\s*\/?>/gi, "\n");
 }
 
-/** Convert a millisecond Unix timestamp (number or numeric string) to ISO 8601 UTC. */
+/** The largest millisecond timestamp a `Date` can hold (8.64e15, in the year 275760). */
+const MAX_DATE_MS = 8.64e15;
+
+/**
+ * Convert a millisecond Unix timestamp (number or numeric string) to ISO 8601 UTC.
+ * Anything outside the `Date` range gives null rather than a RangeError, so one
+ * bad review cannot fail its whole page.
+ */
 export function msToIso(value: unknown): string | null {
   const ms = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return null;
+  if (typeof ms !== "number" || !(ms > 0 && ms <= MAX_DATE_MS)) return null;
   return new Date(ms).toISOString();
 }
 

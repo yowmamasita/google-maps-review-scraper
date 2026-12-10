@@ -1,5 +1,15 @@
+import { readFileSync } from "node:fs";
 import { vi } from "vitest";
 import type { RetryOptions } from "../../src/retry.js";
+
+/**
+ * The body Google returned on 10 Dec 2026 for a place without reviews (a
+ * well-formed place id with nothing behind it), with the response headers
+ * Google embeds in `data[0]` replaced by null.
+ */
+export function noReviewsBody(): string {
+  return `)]}'\n${readFileSync(new URL("../fixtures/boq-no-reviews.json", import.meta.url), "utf8")}`;
+}
 
 /**
  * Shared builders for BOQ review/page fixtures used across the unit,

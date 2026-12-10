@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `scraper()` no longer returns a silently truncated result when a page fails: after its retries it rejects with `ScrapeIncompleteError`, which carries the reviews fetched so far and the cursor to resume from
 - A later page whose body has no review list is now an error instead of the end of the run
+- A first page without a review list is an empty result only in the shape Google returns for a place with no reviews (`tests/fixtures/boq-no-reviews.json`); any other such body is a `ResponseFormatError` instead of a silent empty run
+
+### Fixed
+
+- A review timestamp outside the `Date` range gives `published_at: null` instead of a RangeError that failed its whole page
 
 ## [3.1.0] - 2026-10-04
 

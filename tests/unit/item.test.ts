@@ -36,6 +36,16 @@ describe("toItem", () => {
     expect(item).toMatchObject({ text: "", raw_language: null, owner_reply: null, media: [] });
   });
 
+  it("keeps a short text when Google detected no language", () => {
+    const item = toItem(liveShapedReview({ 26: "", 27: "Ok", 28: "Ok", 36: "", 37: "", 38: "", 41: "" }));
+    expect(item).toMatchObject({ text: "Ok", raw_language: null });
+  });
+
+  it("falls back to the parser when the text slot is not a string", () => {
+    expect(toItem(liveShapedReview({ 27: null }))!.raw_language).toBeNull();
+    expect(toItem(liveShapedReview({ 26: "Indonesisch" }))!.raw_language).toBeNull();
+  });
+
   it("falls back to the parser when the language slot moves", () => {
     const item = toItem(makeReview());
     expect(item).toMatchObject({

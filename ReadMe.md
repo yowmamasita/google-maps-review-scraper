@@ -67,7 +67,7 @@ try {
 
 ## One page at a time
 
-`fetchReviewPage` fetches exactly one page, newest first, and never loops. Store `next_cursor` and call it again later, in the same process or another one; a cursor saved an hour earlier worked from a fresh process in our tests.
+`fetchReviewPage` fetches exactly one page, newest first, and never loops. Store `next_cursor` and call it again later, in the same process or another one. In our tests a cursor still worked from a fresh process 10 and CURSOR_AGE minutes after it was issued; how long Google honours one is not known.
 
 ```ts
 import { fetchReviewPage, PageFetchError } from "google-maps-review-scraper";
@@ -116,7 +116,7 @@ Things the upstream docs get wrong or leave out, as observed in our runs:
 - `author.profile_url` holds the avatar image and `author.url` the contributor page (the docs have them swapped).
 - `review.text` is `""` (not `null`) for rating-only reviews.
 - `review.language` is `null` for most reviews (3,286 of 3,707 in the scale test). The language code is in the payload for every review with text; the parser only finds it next to a Q&A block. `fetchReviewPage` reads it from its fixed position (67 of 67 reviews with text on the 116-review listing).
-- Reviews without a Q&A block and with a text of 5 characters or less can get the localized language name ("Indonesisch") as `review.text`; `fetchReviewPage` takes the original text from its fixed position instead.
+- Reviews without a Q&A block and with a text of 5 characters or less get the localized language name as `review.text` (76 of 3,707 in the scale test read "Indonesisch" or "Englisch", from a German-locale server); `fetchReviewPage` takes the original text from its fixed position instead.
 - `response` carries the owner's reply text and time when there is one.
 
 ## Roadmap

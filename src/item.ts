@@ -6,8 +6,10 @@ import type { ReviewItem } from "./types.js";
  * Fixed positions in the raw review array, observed on 10 Dec 2026 (49 elements).
  * The language code and the original text sit next to each other; the parser's
  * relative lookup only finds them when the review has a Q&A block, which is why
- * `ParsedReview.review.language` is null for most reviews. They are used only when
- * the language slot holds a language code, so a layout change falls back to the parser.
+ * `ParsedReview.review.language` is null for most reviews, and short texts can come
+ * back as the localized language name. Index 27 is the full text (28 is the
+ * truncated one). The slots are used only when 26 holds a language code or "" and
+ * 27 a string, so a layout change falls back to the parser.
  */
 const LANGUAGE_INDEX = 26;
 const TEXT_INDEX = 27;
@@ -58,9 +60,15 @@ export function toItem(raw: unknown): ReviewItem | null {
   const parsed = boqParser([raw])[0];
   if (!parsed?.review_id) return null;
 
+  // Google leaves the language slot "" when it detected none (rating-only reviews,
+  // emoji, "Ok"), so an empty slot still counts as the fixed layout.
   const languageSlot = raw[LANGUAGE_INDEX];
-  const hasFixedLayout = typeof languageSlot === "string" && LANGUAGE_CODE.test(languageSlot);
-  const text = hasFixedLayout && typeof raw[TEXT_INDEX] === "string" ? raw[TEXT_INDEX] : parsed.review.text;
+  const textSlot = raw[TEXT_INDEX];
+  const hasFixedLayout =
+    typeof languageSlot === "string" &&
+    (languageSlot === "" || LANGUAGE_CODE.test(languageSlot)) &&
+    typeof textSlot === "string";
+  const text = hasFixedLayout ? textSlot : parsed.review.text;
   const language = hasFixedLayout ? languageSlot : parsed.review.language;
 
   const permalink = raw[PERMALINK_INDEX];

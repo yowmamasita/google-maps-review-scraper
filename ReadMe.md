@@ -67,7 +67,7 @@ try {
 
 ## One page at a time
 
-`fetchReviewPage` fetches exactly one page, newest first, and never loops. Store `next_cursor` and call it again later, in the same process or another one. In our tests a cursor still worked from a fresh process 10 and CURSOR_AGE minutes after it was issued; how long Google honours one is not known.
+`fetchReviewPage` fetches exactly one page, newest first, and never loops. Store `next_cursor` and call it again later, in the same process or another one. In our tests a cursor still worked from a fresh process about 12 minutes after it was issued, with the same results both times; how long Google honours one is not known.
 
 ```ts
 import { fetchReviewPage, PageFetchError } from "google-maps-review-scraper";

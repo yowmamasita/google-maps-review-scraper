@@ -1,152 +1,110 @@
-![YasogaN](https://socialify.git.ci/YasogaN/google-maps-review-scraper/image?description=1&descriptionEditable=A%20NPM%20module%20to%20scrape%20reviews%20from%20Google%20Maps&font=Source%20Code%20Pro&name=1&owner=1&theme=Auto)
+# google-maps-review-scraper (fork)
 
-<div align="center">
+Fetches **every** Google Maps review of a place over plain HTTP, newest first, with no browser and no Google account.
 
-![](https://img.shields.io/github/license/YasogaN/google-maps-review-scraper.svg?style=for-the-badge&color=blue)
-![](https://img.shields.io/github/forks/YasogaN/google-maps-review-scraper.svg?style=for-the-badge)
-![](https://img.shields.io/github/stars/YasogaN/google-maps-review-scraper.svg?style=for-the-badge)
-![](https://img.shields.io/github/watchers/YasogaN/google-maps-review-scraper.svg?style=for-the-badge)
-![](https://img.shields.io/github/issues/YasogaN/google-maps-review-scraper.svg?style=for-the-badge)
-![](https://img.shields.io/github/languages/code-size/YasogaN/google-maps-review-scraper?style=for-the-badge)
+This is a fork of [YasogaN/google-maps-review-scraper](https://github.com/YasogaN/google-maps-review-scraper) (MIT). The scraping code comes from upstream; this fork exists to add what review monitoring needs (see [Roadmap](#roadmap)).
 
-## Frameworks/Technologies
+## Why this one
 
-![](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
-![](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+Since early 2026 Google Maps shows signed-out browsers a "limited view" that holds back all but about 5 reviews of a place. Every browser-based scraper runs into it. This library calls the same internal endpoint the Maps web app uses, through a browser-impersonating HTTP client ([impit](https://github.com/apify/impit)), and is not capped.
 
-</div>
+We tested seven open-source scrapers on 10 Dec 2026 from a server in Germany, all sorted newest first, against the review count Google shows on the listing:
 
----
+| Scraper | Approach | Starbucks Plaza Indonesia Lv 4 (116 reviews) |
+|---|---|---|
+| **YasogaN/google-maps-review-scraper** | HTTP, internal endpoint | **116 / 116 in 29 s** |
+| gosom/google-maps-scraper | Browser | 5 / 116 (reports "limited view" itself) |
+| georgekhananaev/google-reviews-scraper-pro | Selenium | Failed ("Reviews tab not found"); signed-out runs are capped at 5 per its README |
+| jinef-john/google-maps-scraper | HTTP | 3 / 116 (review endpoint returns nothing, keeps the 3 featured reviews) |
+| piyush-gambhir/google-reviews-scraping | Playwright | Failed, no reason given |
+| gaspa93/googlemaps-scraper | Selenium | 0 / 116 |
 
-## Installation
+Scale test with this library on Sate & Seafood Senayan, Kebon Sirih, Jakarta (3,707 reviews):
 
-Install with npm
+- **3,707 / 3,707** in 12.5 min (about 1.4 s per page of ~10 reviews), every review back to January 2013
+- no duplicates, strictly sorted newest to oldest
+- 1,736 with text, 344 with photos, 475 with an owner reply
+- rating-only reviews are included, which is why the totals match Google's count exactly
+- the first attempt stopped at 2,330 when one page timed out: the library does not retry or resume (see [Roadmap](#roadmap))
+
+## Usage
+
+Requires Node.js 22.12 or newer.
 
 ```bash
-  npm install google-maps-review-scraper
+pnpm install
+pnpm build
 ```
-
-Install with yarn
-
-```bash
-  yarn add google-maps-review-scraper
-```
-
----
-
-## Usage/Examples
 
 ```ts
 import { scraper } from "google-maps-review-scraper";
 
 const reviews = await scraper({
-  url: "https://www.google.com/maps/place/...",
-  sort_type: "relevant",
-  pages: 5,
-  clean: false,
-  proxy: { proxyUrl: "http://proxy:8080", ignoreTls: false },
+  // any Maps place URL that contains the place id after !1s
+  url: "https://www.google.com/maps/place/x/@-6.18,106.82,17z/data=!4m6!3m5!1s0x2e69f431d9cebd21:0x46bb7945db779a67!8m2!3d-6.18!4d106.82",
+  sort_type: "newest", // "relevant" | "newest" | "highest_rating" | "lowest_rating"
+  pages: -1,           // -1 = all pages; each page is ~10 reviews
+  clean: true,         // parsed objects instead of raw JSON arrays
+  // proxy: { proxyUrl: "http://proxy:8080", ignoreTls: false },
 });
 ```
 
-### Arguments
+To get everything, use `sort_type: "newest"` with `pages: -1`. To check for new reviews only, fetch `pages: 1` or `2` with `"newest"` and stop at the newest review id you already have.
 
-All arguments are passed as a single object:
+The place id (`0x...:0x...`) can be found in any Google Maps place URL after `!1s`. More on URL formats: [docs/urls/place.md](docs/urls/place.md).
 
-`url` - `string` (required): A google maps place URL as explained [here](https://github.com/YasogaN/google-maps-review-scraper/blob/main/docs/urls/place.md)
+## Output (`clean: true`)
 
-`sort_type` - `string`: Sort order (`"relevant"`, `"newest"`, `"highest_rating"`, `"lowest_rating"`). Defaults to `"relevant"`.
+An array of reviews; the full schema is in [docs/outputs/clean.md](docs/outputs/clean.md).
 
-`pages` - `number`: Number of pages to scrape (each page yields ~10 reviews). Defaults to all available pages. Set to `-1` for unlimited. To capture all reviews, use the `"newest"` sort order and unlimited pages.
+```json
+{
+  "review_id": "Ci9DQUlRQUNvZENodHljRjlv...",
+  "time": { "published": "1795528402057", "last_edited": null },
+  "author": {
+    "name": "Kirani Bararah",
+    "profile_url": "https://lh3.googleusercontent.com/a/...",
+    "url": "https://www.google.com/maps/contrib/100177549470031659712/reviews",
+    "id": "100177549470031659712"
+  },
+  "review": { "rating": 5, "text": "", "language": null },
+  "images": null,
+  "source": "Google Local Search Panel",
+  "response": null
+}
+```
 
-`clean` - `boolean`: Whether to return a cleaned/parsed output (`ParsedReview[]`) or raw JSON (`JsonArray`). Defaults to `false`.
+Things the upstream docs get wrong or leave out, as observed in our runs:
 
-`proxy.proxyUrl` - `string`: Optional HTTP proxy URL.
+- `time.published` is a Unix timestamp in **milliseconds**, as a string.
+- `author.profile_url` holds the avatar image and `author.url` the contributor page (the docs have them swapped).
+- `review.text` is `""` (not `null`) for rating-only reviews.
+- `review.language` is `null` for most reviews (3,286 of 3,707 in the scale test), so detect the language yourself.
+- `response` carries the owner's reply text and time when there is one.
 
-`proxy.ignoreTls` - `boolean`: Whether to ignore TLS errors on the proxy. Defaults to `false`.
+## Roadmap
 
-### Returns
+- [ ] Retry each page with backoff, and resume from the last page token instead of failing the whole run on one timeout
+- [ ] Incremental mode: stop at a given review id or date, for periodic monitoring
+- [ ] Language detection for reviews where Google leaves it empty
+- [ ] Fix the `author` field swap
 
-`reviews` - `Promise<ParsedReview[] | JsonArray>`: A promise that resolves to an array of reviews in these [formats](https://github.com/YasogaN/google-maps-review-scraper/blob/main/docs/outputs/output.md) depending on the value of `clean`, or an empty array `[]` if no reviews exist.
+## Caveats
 
----
+- The endpoint is internal and undocumented; Google can change or block it at any time. Keep a live test (`pnpm test:live`) in CI to notice early.
+- Automated access to Google Maps goes against Google's terms of service. Use it responsibly: low concurrency, only the places you need, and a proxy if you scrape at volume.
+- For a business that gives you access, the official [Google Business Profile API](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews/list) is the sanctioned way to read (and reply to) its reviews.
 
-## Documentation
+## Development
 
-All documentation related to endpoints and URL formats used in this project can be found in the [docs](https://github.com/YasogaN/google-maps-review-scraper/blob/main/docs/) folder. This module uses the `GetLocalBoqProxy` endpoint to scrape reviews. Note that everything included here was based on my research, so errors could be present. A pull request is always welcome (see [contributing](#contributing)).
+```bash
+pnpm test          # unit + integration
+pnpm test:live     # hits Google Maps for real
+pnpm typecheck
+```
 
----
+Endpoint notes from upstream: [docs/endpoints](docs/endpoints).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](https://github.com/YasogaN/google-maps-review-scraper/blob/main/LICENSE) file for details.
-
-### Summary of the MIT License
-
-The **MIT License** is a permissive open-source license that allows users significant freedom with minimal conditions.
-
-### Key Permissions:
-
-1. **Freedom to Use**: You can use the software for any purpose, including commercial use.
-2. **Freedom to Modify**: You are free to modify the software as needed.
-3. **Freedom to Distribute**: You can distribute copies of the software, whether in its original or modified form.
-4. **Freedom to Sell**: You can sublicense, distribute, and even sell the software.
-
-### Key Conditions:
-
-- **Attribution**: You must include the original copyright notice and the MIT license text in any copies or substantial portions of the software.
-
-### No Warranty:
-
-- The software is provided "as is," with no warranties or guarantees. The author is not liable for any damages arising from the use of the software.
-
-For full details, refer to the license text.
-
----
-
-## Contributing
-
-I welcome contributions from the community! Please see our [CONTRIBUTING.md](https://github.com/YasogaN/google-maps-review-scraper/blob/main/CONTRIBUTING.md) for details on how to contribute to this project.
-
----
-
-## Code of Conduct
-
-Please note that this project is governed by a [Code of Conduct](https://github.com/YasogaN/google-maps-review-scraper/blob/main/CODE_OF_CONDUCT.md). By participating, you are expected to uphold this code.
-
----
-
-## Acknowledgements
-
-Special thanks to [@marin-m](https://github.com/marin-m) for his outstanding work on the [pbtk](https://github.com/marin-m/pbtk) repository. His contributions and insights on protocol buffers were invaluable in my research and development process.
-
-Thanks to Minh for helping keep the library maintained!
-
-### Dependencies
-
-- [impit](https://github.com/apify/impit) by [@apify](https://github.com/apify)
-- [tough-cookie](https://github.com/salesforce/tough-cookie) by [@salesforce](https://github.com/salesforce)
-
----
-
-## Legal Disclaimer
-
-This project is not affiliated with, endorsed by, or associated with Google LLC or any of its products and services. All product and company names are trademarks or registered trademarks of their respective holders. Use of them does not imply any affiliation with or endorsement by them.
-
-### Purpose of the Project
-
-This project was created with the primary intent of serving as an educational tool and proof of concept. The objectives include:
-
-- **Educational Use**: To provide a hands-on learning experience in developing software, using APIs, and understanding the integration of various technologies. The project is intended to help developers, students, and enthusiasts enhance their skills and knowledge.
-- **Proof of Concept**: To demonstrate the feasibility and potential of certain technical approaches and solutions. This includes showcasing how different APIs and tools can be utilized together in a functional application.
-
-### Non-Commercial Nature
-
-This project is non-commercial and is not intended for any form of profit generation or business use. It is shared openly with the community to foster learning and collaboration.
-
-### Intellectual Property and Fair Use
-
-We acknowledge and respect the intellectual property rights of Google and other third parties. Any content used from external sources is credited appropriately, and no proprietary data or materials are misused.
-
-### Contact and Legal Concerns
-
-If you have any concerns or questions regarding the legality of this project, any specific legal queries or issues, please seek professional legal advice.
+MIT, see [LICENSE](LICENSE). Original work by [YasogaN](https://github.com/YasogaN).
